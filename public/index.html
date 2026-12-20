@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Grading Blockchain · ร่องรอยการตรวจงานด้วย AI</title>
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Prompt:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="motion.css" />
+</head>
+<body>
+  <div class="window">
+    <header class="top">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#0a7a78"/><path d="m10 18.500 5.500 5.500L26.500 12.500" fill="none" stroke="#fff" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>ร่องรอยการตรวจงาน</b>
+      </div>
+      <div class="timebar" id="timebar"></div>
+      <div class="status" id="status">กำลังโหลด...</div>
+    </header>
+    <nav class="rail-nav" id="roles" aria-label="เมนูหลัก"></nav>
+    <main id="view"></main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="stage"></dialog>
+  <script src="motion.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

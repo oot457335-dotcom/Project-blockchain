@@ -1,0 +1,12 @@
+{
+  "name": "ai-grading-blockchain",
+  "version": "2.0.0",
+  "description": "ระบบบันทึกร่องรอยการตรวจการบ้านและโปรเจกต์นักศึกษาด้วย AI บน Blockchain",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/e2e.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "express": "^4.22.1" }
+}
