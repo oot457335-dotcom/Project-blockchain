@@ -13,7 +13,7 @@ if (fs.existsSync(envFile)) {
 
 const express = require("express");
 const { Network, TEACHER_LIST } = require("./network");
-const { sha256, hashObject, newSalt, studentPid, gradeCommit } = require("./crypto");
+const { sha256, hashObject, newSalt, encryptBuffer, decryptBuffer, studentPid, gradeCommit } = require("./crypto");
 const ai = require("./ai");
 
 function createApp(dataDir) {
@@ -27,7 +27,8 @@ function createApp(dataDir) {
       const salt = newSalt();
       return { studentId, name, salt, pid: studentPid(studentId, salt) };
     });
-    fs.writeFileSync(DB_FILE, JSON.stringify({ students, assignments: {}, submissions: {}, appeals: {}, tamperBackup: {} }, null, 2));
+    const teachers = TEACHER_LIST.map((t) => ({ id: t.id, name: t.name }));
+    fs.writeFileSync(DB_FILE, JSON.stringify({ teachers, students, assignments: {}, submissions: {}, appeals: {}, tamperBackup: {} }, null, 2));
   }
   if (!fs.existsSync(DB_FILE)) seedDb();
   const load = () => JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
@@ -49,6 +50,11 @@ function createApp(dataDir) {
     }
   };
   const write = (fn) => route(fn, true);
+
+  const readSubmissionFile = (s) => {
+    const raw = fs.readFileSync(path.join(FILES, s.storedFile));
+    return s.encrypted ? decryptBuffer(raw, net.keys.storageKey) : raw;
+  };
 
   const teacherOf = (id) => TEACHER_LIST.find((t) => t.id === id) || (() => { throw new Error("ไม่พบอาจารย์"); })();
   const studentOf = (db, id) => db.students.find((s) => s.studentId === id) || (() => { throw new Error("ไม่พบนักศึกษา"); })();
@@ -73,7 +79,7 @@ function createApp(dataDir) {
       return { id, ...s, grades: s.grades.map(({ salt, ...g }) => g), chain: c || null, status: status(id), aiOnChain: !!c?.aiReportHash, chainGrades: c?.grades || [] };
     });
     const appeals = Object.entries(db.appeals).map(([id, a]) => ({ id, ...a, chain: state.appeals[id] || null, status: status(id) }));
-    const teachers = TEACHER_LIST.map((t) => ({ ...t, points: state.teachers[t.id]?.points || 0 }));
+    const teachers = (db.teachers || TEACHER_LIST).map((t) => ({ ...t, points: state.teachers[t.id]?.points || 0 }));
     const students = db.students.map((s) => ({ studentId: s.studentId, name: s.name, pid: s.pid, hours: state.studentHours[s.pid] || 0 }));
 
     return { now: info.now, autoMine: info.autoMine, pending: info.pending, rounds: info.rounds, config: info.config, genesisHash: info.genesisHash, aiModel: ai.activeModel(),
@@ -131,7 +137,7 @@ function createApp(dataDir) {
     const db = load();
     const s = db.submissions[subId];
     const a = db.assignments[s.assignmentId];
-    const buffer = fs.readFileSync(path.join(FILES, s.storedFile));
+    const buffer = readSubmissionFile(s);
     try {
       const result = await ai.grade({ rubric: a.rubric, fileName: s.fileName, fileBuffer: buffer, title: a.title });
       // รายงานผล AI ระบุ Hash ไฟล์ + เวลารับงาน + Hash Rubric แล้วนำทั้งก้อนไป Hash ลง Chain
@@ -158,11 +164,11 @@ function createApp(dataDir) {
 
     const fileHash = sha256(buffer);
     const tx = net.sign("system", "SUBMIT", { assignmentId, studentPid: student.pid, fileHash });
-    const storedFile = `${fileHash.slice(0, 16)}${path.extname(fileName).toLowerCase()}`;
+    const storedFile = `${fileHash.slice(0, 16)}${path.extname(fileName).toLowerCase()}.enc`;
     fs.mkdirSync(FILES, { recursive: true });
-    fs.writeFileSync(path.join(FILES, storedFile), buffer);
+    fs.writeFileSync(path.join(FILES, storedFile), encryptBuffer(buffer, net.keys.storageKey));
     const r = net.submit(tx); // ถ้าผิดกฎจะ throw และไม่บันทึก
-    db.submissions[tx.id] = { assignmentId, studentId, fileName: path.basename(fileName), storedFile, fileHash, receivedAt: tx.timestamp, aiReport: null, aiError: null, grades: [] };
+    db.submissions[tx.id] = { assignmentId, studentId, fileName: path.basename(fileName), storedFile, encrypted: true, fileHash, receivedAt: tx.timestamp, aiReport: null, aiError: null, grades: [] };
     save(db);
     const aiRes = await runAI(tx.id);
     return { id: tx.id, submit: blockResult(r), ai: aiRes, message: aiRes.blockStatus ? `ส่งงานแล้ว · ${aiRes.message}` : `ส่งงานแล้ว แต่${aiRes.message}` };
@@ -178,7 +184,13 @@ function createApp(dataDir) {
   app.get("/api/submissions/:id/file", (req, res) => {
     const s = load().submissions[req.params.id];
     if (!s) return res.status(404).json({ error: "ไม่พบงาน" });
-    res.download(path.join(FILES, s.storedFile), s.fileName);
+    try {
+      const buf = readSubmissionFile(s);
+      res.attachment(s.fileName);
+      res.send(buf);
+    } catch {
+      res.status(500).json({ error: "ถอดรหัสไฟล์ไม่สำเร็จ (ไฟล์อาจถูกแก้ไขหรือเสียหาย)" });
+    }
   });
 
   // ---------- 4) อาจารย์ยืนยันและเซ็น / 6) ตอบอุทธรณ์ ----------
@@ -274,8 +286,8 @@ function createApp(dataDir) {
       const add = (label, local, onchain) => checks.push({ label, ok: local === onchain, local: String(local), onchain: String(onchain) });
       if (!c) return { id, ok: null, note: "ยังไม่อยู่ใน Block", checks };
       add("Rubric (เกณฑ์ตรวจ)", hashObject(a.rubric), ca?.rubricHash);
-      let fh = "(ไม่พบไฟล์)";
-      try { fh = sha256(fs.readFileSync(path.join(FILES, s.storedFile))); } catch {}
+      let fh = "(ไม่พบไฟล์หรือถอดรหัสไม่ผ่าน)";
+      try { fh = sha256(readSubmissionFile(s)); } catch {}
       add("ไฟล์งาน", fh, c.fileHash);
       add("เวลาที่ส่งงาน", s.receivedAt, c.submittedAt);
       if (c.aiReportHash) add("รายงานผล AI", s.aiReport ? hashObject(s.aiReport) : "(ไม่พบ)", c.aiReportHash);

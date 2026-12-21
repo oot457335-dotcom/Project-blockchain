@@ -36,6 +36,9 @@ test("Genesis: ทุก Node เริ่มจาก Block เดียวก�
   assert.equal(g.index, 0);
   assert.equal(g.previousHash, "0".repeat(64));
   for (const k of ["index", "timestamp", "previousHash", "transactions", "hash"]) assert.ok(k in g, k);
+  const teacherTxs = g.transactions.filter((t) => t.type === "TEACHER_REGISTER");
+  assert.ok(teacherTxs.length >= 2);
+  assert.ok(teacherTxs.every((t) => t.data.id && t.data.publicKey && !("name" in t.data)), "Genesis เก็บเฉพาะ ID และ Public Key ของอาจารย์ ไม่เก็บชื่อจริงบน Chain");
 });
 
 test("Flow ครบ + Block เชื่อมกันอย่างน้อย 5 Block", async () => {
@@ -65,6 +68,11 @@ test("Flow ครบ + Block เชื่อมกันอย่างน้อ
   }
   const sub1 = o.submissions.find((s) => s.id === S1);
   assert.equal(sub1.chainGrades.length, 2, "อุทธรณ์ต่อท้าย ไม่ทับของเดิม");
+  const rawDisk = fs.readFileSync(path.join(dataDir, "files", sub1.storedFile));
+  assert.ok(!rawDisk.toString("utf8").includes("ความถูกต้อง"), "ไฟล์ที่เก็บบนดิสก์ต้องถูกเข้ารหัส อ่านตรงๆ ไม่ได้");
+  const dl = await fetch(`${base}/api/submissions/${S1}/file`);
+  assert.equal(dl.status, 200);
+  assert.equal(await dl.text(), "print('ความถูกต้อง')", "ดาวน์โหลดต้องถอดรหัสคืนไฟล์ต้นฉบับ");
   assert.equal(o.submissions.find((s) => s.id === S2).chain.onTime, false);
   assert.deepEqual(o.students.map((s) => s.hours), [1, 0, 0]);
   assert.equal(o.teachers.find((t) => t.id === "t1").points, 15);

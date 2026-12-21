@@ -1,7 +1,7 @@
 // จำลองเครือข่าย 5 Node: แต่ละ Node เก็บ Blockchain ของตัวเองแยกไฟล์ และลงคะแนนเสียงเอง
 const fs = require("fs");
 const path = require("path");
-const { generateKeys, sign, canonical } = require("./crypto");
+const { generateKeys, sign, canonical, newFileKey } = require("./crypto");
 const bc = require("./blockchain");
 
 const NODE_LIST = [
@@ -30,7 +30,7 @@ class Network {
   // ---------- ตั้งค่าเริ่มต้น + Genesis Block ----------
   init() {
     fs.mkdirSync(this.nodesDir, { recursive: true });
-    const keys = { system: generateKeys(), attacker: generateKeys(), teachers: {}, nodes: {} };
+    const keys = { system: generateKeys(), attacker: generateKeys(), storageKey: newFileKey(), teachers: {}, nodes: {} };
     TEACHER_LIST.forEach((t) => (keys.teachers[t.id] = generateKeys()));
     NODE_LIST.forEach((n) => (keys.nodes[n.id] = generateKeys()));
     fs.writeFileSync(this.keysFile, JSON.stringify(keys, null, 2));
@@ -40,7 +40,7 @@ class Network {
     const txs = [
       bc.createTx("SYSTEM_REGISTER", { name: "ระบบรับงานของมหาวิทยาลัย", publicKey: keys.system.publicKey }, "system", sk, t0),
       ...NODE_LIST.map((n) => bc.createTx("NODE_REGISTER", { ...n, publicKey: keys.nodes[n.id].publicKey }, "system", sk, t0)),
-      ...TEACHER_LIST.map((t) => bc.createTx("TEACHER_REGISTER", { ...t, publicKey: keys.teachers[t.id].publicKey }, "system", sk, t0)),
+      ...TEACHER_LIST.map((t) => bc.createTx("TEACHER_REGISTER", { id: t.id, publicKey: keys.teachers[t.id].publicKey }, "system", sk, t0)),
     ];
     const genesis = bc.createBlock({ index: 0, previousHash: bc.ZERO_HASH, transactions: txs, proposer: "genesis", round: 0, timestamp: t0 });
     genesis.consensus = { votes: [], note: "Genesis Block สร้างตอนตั้งเครือข่าย ทุก Node เริ่มจาก Block เดียวกัน" };

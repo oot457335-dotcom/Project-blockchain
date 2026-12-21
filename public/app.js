@@ -257,7 +257,7 @@ function txSummary(tx) {
     APPEAL: () => `Hash เหตุผล ${short(d.reasonHash)}`,
     APPEAL_RESOLVE: () => `คะแนนใหม่ ${short(d.gradeCommit)}`,
     NODE_PENALTY: () => `${d.verdict === "invalid-block" ? "Block ผิดกฎ" : "Block ถูกต้อง"} · ${d.penalties.map((p) => `${p.nodeId} −${p.amount}`).join(", ")}`,
-    NODE_REGISTER: () => esc(d.name), TEACHER_REGISTER: () => esc(d.name), SYSTEM_REGISTER: () => esc(d.name),
+    NODE_REGISTER: () => esc(d.name), TEACHER_REGISTER: () => `Reviewer ID: ${esc(d.id)}`, SYSTEM_REGISTER: () => esc(d.name),
   }[tx.type];
   return parts ? parts() : "";
 }

@@ -103,7 +103,7 @@ function applyTx(state, tx, blockTimestamp, ctx = {}) {
       if (tx.type === "NODE_REGISTER") {
         state.nodes[d.id] = { id: d.id, name: d.name, org: d.org, publicKey: d.publicKey, reputation: CONFIG.START_REPUTATION, credits: 0, proposed: 0, penalties: 0 };
       } else {
-        state.teachers[d.id] = { id: d.id, name: d.name, publicKey: d.publicKey, points: 0 };
+        state.teachers[d.id] = { id: d.id, publicKey: d.publicKey, points: 0 };
       }
       return;
 
